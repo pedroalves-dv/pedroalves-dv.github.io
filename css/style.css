@@ -258,6 +258,54 @@ main a:hover {
   color: var(--toggle-text-color);
 }
 
+/* Scattered straight-layout project container and cards */
+.scattered-projects {
+  /* Use fixed positioning so the scattered area fills the viewport and
+     doesn't get clipped by the `.projects` column. Positioned below the
+     header (50px height). */
+  position: fixed;
+  top: 50px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100vw;
+  height: calc(100vh - 50px);
+  overflow: visible;
+  pointer-events: auto;
+  z-index: 1000; /* sit above canvas but below UI controls */
+}
+
+.scattered-card {
+  position: absolute;
+  width: 320px;
+  max-width: 40vw;
+  background: var(--toggle-bg-color);
+  color: var(--toggle-text-color);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0,0,0,0.15);
+  transition: transform 200ms ease, box-shadow 200ms ease;
+  cursor: grab;
+  touch-action: none; /* allow pointer events for drag */
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.scattered-card.dragging {
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.25);
+}
+
+.scattered-card img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.scattered-card .card-content {
+  padding: 10px;
+}
+
 .info {
   display: flex;
   flex-direction: column;

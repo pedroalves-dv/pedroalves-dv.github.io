@@ -252,45 +252,132 @@ allLinks.forEach((link, idx) => {
 //---------------------------------------------------------------------------------------
 // Straight Layout
 function populateStraightLayout() {
+  // Create a scattered container for project cards
   projects.innerHTML = "";
+  let scatteredContainer = document.querySelector('.scattered-projects');
+  if (!scatteredContainer) {
+    scatteredContainer = document.createElement('div');
+    scatteredContainer.className = 'scattered-projects';
+  }
+  scatteredContainer.innerHTML = '';
 
+  const savedPositions = JSON.parse(localStorage.getItem('scattered-positions') || '{}');
 
+  // Helper to randomize a position inside the viewport (with margins)
+  function randomPos(cardWidth = 320, cardHeight = 220) {
+    const margin = 80;
+    const maxX = Math.max(window.innerWidth - cardWidth - margin, margin);
+    const maxY = Math.max(window.innerHeight - cardHeight - margin, margin + 60);
+    return {
+      x: Math.floor(Math.random() * (maxX - margin)) + margin,
+      y: Math.floor(Math.random() * (maxY - margin)) + margin,
+    };
+  }
 
-  allLinks.forEach((link) => {
-    // Get the alt text from the data-alt
-    const altText = link.getAttribute("data-alt")
+  allLinks.forEach((link, idx) => {
+    const altText = link.getAttribute('data-alt');
+    const card = document.createElement('div');
+    card.className = 'scattered-card card-' + idx;
+    card.setAttribute('data-link-index', idx);
 
-    const card = document.createElement("div");
-    card.classList.add("card");
-    // Creates a slug from the alt text for the card class
-    const slug = altText.toLowerCase().replace(/\s+/g, '-');
-    card.classList.add(`${slug}-card`);
-
-  
+    const imgSrc = link.getAttribute('data-screenshot');
+    const desc = link.getAttribute('data-description') || '';
 
     card.innerHTML = `
       <a href="${link.href}" target="_blank">
-        <img src="${link.getAttribute("data-screenshot")}" alt="${altText}">
+        <img src="${imgSrc}" alt="${altText}">
         <div class="card-content">
           <h3 class="indent-card">${altText.toUpperCase()}</h3>
-          <p>${link.getAttribute("data-description")}</p>
+          <p>${desc}</p>
         </div>
       </a>`;
 
-    projects.appendChild(card);
-    link.style.display = "none";
-    requestAnimationFrame(() => {
-      card.classList.add("fade-in");
+    // Determine starting position
+    let pos = savedPositions[idx];
+    if (pos && typeof pos.x === 'number' && typeof pos.y === 'number') {
+      card.style.left = pos.x + 'px';
+      card.style.top = pos.y + 'px';
+    } else {
+      const r = randomPos();
+      card.style.left = r.x + 'px';
+      card.style.top = r.y + 'px';
+    }
+
+    // initial scale
+    card.style.transform = 'scale(1)';
+
+    // Wheel handler: when hovering, scroll/wheel adjusts scale of the hovered card
+    card.addEventListener('wheel', (ev) => {
+      ev.preventDefault();
+      const delta = Math.sign(ev.deltaY) * -0.05; // scroll up -> increase
+      let current = parseFloat(card.getAttribute('data-scale') || '1');
+      current = Math.min(1.6, Math.max(0.6, current + delta));
+      card.setAttribute('data-scale', current.toFixed(2));
+      card.style.transform = `scale(${current})`;
+
+      // Make other cards slightly smaller while one is focused
+      document.querySelectorAll('.scattered-card').forEach(other => {
+        if (other === card) return;
+        other.style.transform = `scale(${Math.max(0.85, 1 - (current - 1)*0.5)})`;
+      });
+    }, { passive: false });
+
+    // Pointer drag handlers
+    let isDragging = false;
+    let startX=0, startY=0, origX=0, origY=0;
+
+    card.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      card.setPointerCapture(e.pointerId);
+      isDragging = true;
+      card.classList.add('dragging');
+      startX = e.clientX; startY = e.clientY;
+      origX = parseInt(card.style.left, 10) || 0;
+      origY = parseInt(card.style.top, 10) || 0;
     });
+
+    card.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      const nx = origX + dx;
+      const ny = origY + dy;
+      card.style.left = nx + 'px';
+      card.style.top = ny + 'px';
+    });
+
+    card.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      card.classList.remove('dragging');
+      card.releasePointerCapture(e.pointerId);
+      // Persist position
+      const idx = card.getAttribute('data-link-index');
+      const positions = JSON.parse(localStorage.getItem('scattered-positions') || '{}');
+      positions[idx] = { x: parseInt(card.style.left,10)||0, y: parseInt(card.style.top,10)||0 };
+      localStorage.setItem('scattered-positions', JSON.stringify(positions));
+    });
+
+    // prevent link clicks while dragging
+    card.querySelector('a').addEventListener('click', (e) => {
+      if (card.classList.contains('dragging')) {
+        e.preventDefault();
+      }
+    });
+
+    scatteredContainer.appendChild(card);
+    link.style.display = 'none';
   });
 
-  requestAnimationFrame(() => {
-    projects.classList.add("fade-in");
-    info.classList.add("fade-in");
-  });
-
+  // Append and show scattered container inside straight layout area
+  projects.appendChild(scatteredContainer);
   straightLayoutContainer.appendChild(projects);
   straightLayoutContainer.appendChild(info);
+
+  requestAnimationFrame(() => {
+    projects.classList.add('fade-in');
+    info.classList.add('fade-in');
+  });
 }
 
 layoutToggle.addEventListener("click", () => {
@@ -322,6 +409,17 @@ layoutToggle.addEventListener("click", () => {
 
     // Ensure links are rendered in the overlay (so they appear above the canvas)
     moveLinksToOverlay();
+
+    // If we previously created scattered straight-layout cards, remove them
+    const scatteredContainer = document.querySelector('.scattered-projects');
+    if (scatteredContainer) {
+      scatteredContainer.remove();
+    }
+
+    // Restore any hidden link elements so scattered view works
+    allLinks.forEach((link) => {
+      link.style.display = 'block';
+    });
 
     // Prepare links to re-appear smoothly and be interactive
     allLinks.forEach((link) => {
